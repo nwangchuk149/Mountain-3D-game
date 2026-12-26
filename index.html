@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>World Mountain Climber 3D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* HUD Overlay */
+  .hud-top {
+    position: fixed; top: 10px; left: 10px; right: 10px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    pointer-events: none; z-index: 10;
+  }
+  .hud-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; pointer-events: auto; }
+  .pill {
+    background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.35);
+    padding: 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; gap: 6px; backdrop-filter: blur(4px);
+  }
+  .coins { color: #facc15; }
+  .lvl { color: #38bdf8; }
+  .alt { color: #4ade80; }
+  .bar-wrap { width: 70px; height: 8px; background: #334155; border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; width: 100%; transition: width 0.15s; }
+  .fuel-fill { background: linear-gradient(90deg, #ef4444, #f59e0b, #22c55e); }
+  .xp-fill { background: #38bdf8; }
+
+  button, select, input {
+    background: #1e293b; color: #f8fafc; border: 1px solid #475569;
+    padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  button:active { transform: scale(0.96); }
+  .btn-primary { background: #0284c7; border-color: #38bdf8; }
+  .btn-warn { background: #b45309; border-color: #f59e0b; }
+  .btn-green { background: #15803d; border-color: #4ade80; }
+
+  /* Search Bar */
+  .search-box { display: flex; gap: 4px; }
+  .search-box input { width: 135px; cursor: text; font-weight: 500; }
+
+  /* Touch Controls */
+  .controls {
+    position: fixed; bottom: 16px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    pointer-events: none; z-index: 10;
+  }
+  .pad-group { display: flex; gap: 12px; pointer-events: auto; }
+  .touch-btn {
+    width: 68px; height: 68px; border-radius: 18px;
+    background: rgba(15, 23, 42, 0.78); border: 2px solid rgba(255, 255, 255, 0.35);
+    color: #fff; font-size: 20px; font-weight: 800;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  .touch-btn span { font-size: 10px; opacity: 0.85; margin-top: 2px; }
+  .touch-btn.active, .touch-btn:active { background: rgba(2, 132, 199, 0.85); border-color: #38bdf8; }
+  .btn-gas { width: 76px; height: 84px; border-color: #4ade80; }
+  .btn-brake { width: 64px; height: 70px; border-color: #f87171; }
+
+  /* Modals */
+  .modal {
+    position: fixed; inset: 0; background: rgba(2, 6, 23, 0.85);
+    display: none; align-items: center; justify-content: center; z-index: 30; padding: 16px;
+  }
+  .modal.open { display: flex; }
+  .card {
+    background: #0f172a; border: 1px solid #334155; border-radius: 16px;
+    width: 100%; max-width: 440px; padding: 18px; max-height: 90vh; overflow-y: auto;
+  }
+  .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .card h2 { font-size: 18px; color: #38bdf8; }
+  .veh-box {
+    background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; margin-bottom: 12px;
+  }
+  .veh-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .stat-row { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; margin: 4px 0; }
+  .upg-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+  .upg-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #1e293b; padding: 8px 12px; border-radius: 10px; font-size: 13px;
+  }
+  .toast {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.92); border: 1px solid #38bdf8; color: #fff;
+    padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600;
+    z-index: 25; opacity: 0; transition: opacity 0.25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div class="hud-top">
+  <div class="hud-group">
+    <div class="pill coins">🪙 <span id="coinsVal">1000</span></div>
+    <div class="pill lvl">
+      LVL <span id="lvlVal">1</span>
+      <div class="bar-wrap"><div id="xpBar" class="bar-fill xp-fill" style="width:0%"></div></div>
+    </div>
+    <div class="pill alt">⛰️ <span id="altVal">0</span>m / <span id="peakTargetVal">7570</span>m</div>
+    <div class="pill">
+      ⛽
+      <div class="bar-wrap"><div id="fuelBar" class="bar-fill fuel-fill" style="width:100%"></div></div>
+    </div>
+  </div>
+
+  <div class="hud-group">
+    <select id="mountainSelect" title="Select Mountain"></select>
+    <div class="search-box">
+      <input id="peakSearch" type="text" placeholder="Search any peak...">
+      <button id="searchBtn" class="btn-primary">Go</button>
+    </div>
+    <button id="weatherBtn">☀️ Day</button>
+    <button id="soundBtn">🔊 Sound: ON</button>
+    <button id="flipBtn" class="btn-warn">🔄 Flip</button>
+    <button id="garageBtn" class="btn-green">🚗 Garage</button>
+    <button id="installBtn" class="btn-primary" style="display:none;">📲 Install</button>
+  </div>
+</div>
+
+<div id="toast" class="toast">Ready to Climb!</div>
+
+<div class="controls">
+  <div class="pad-group">
+    <div id="btnLeft" class="touch-btn">◀<span>LEFT</span></div>
+    <div id="btnRight" class="touch-btn">▶<span>RIGHT</span></div>
+  </div>
+  <div class="pad-group">
+    <div id="btnBrake" class="touch-btn btn-brake">🛑<span>BRAKE/REV</span></div>
+    <div id="btnGas" class="touch-btn btn-gas">⚡<span>GAS</span></div>
+  </div>
+</div>
+
+<!-- Garage Modal -->
+<div id="garageModal" class="modal">
+  <div class="card">
+    <div class="card-header">
+      <h2>🚗 Vehicle Garage & Upgrades</h2>
+      <button id="closeGarageBtn">✕ Close</button>
+    </div>
+    <div class="veh-box">
+      <div class="veh-nav">
+        <button id="prevVehBtn">◀ Prev</button>
+        <strong id="vehName" style="font-size:16px; color:#facc15;">4x4 Mountain Pickup</strong>
+        <button id="nextVehBtn">Next ▶</button>
+      </div>
+      <div id="vehDesc" style="font-size:12px; color:#94a3b8; margin-bottom:8px;">Balanced all-terrain climber</div>
+      <div class="stat-row"><span>Top Speed:</span><strong id="statSpeed">100</strong></div>
+      <div class="stat-row"><span>Climb Torque:</span><strong id="statTorque">100</strong></div>
+      <div class="stat-row"><span>4x4 Grip:</span><strong id="statGrip">100</strong></div>
+      <div class="stat-row"><span>Fuel Capacity:</span><strong id="statFuel">100</strong></div>
+      <button id="equipBuyBtn" class="btn-green" style="width:100%; margin-top:10px; padding:10px; font-size:14px;">EQUIPPED</button>
+    </div>
+
+    <h3 style="font-size:14px; color:#38bdf8; margin-bottom:6px;">Upgrade Current Vehicle (Max Lv.5)</h3>
+    <div class="upg-grid">
+      <div class="upg-item">
+        <span>⚙️ Engine Power (<strong id="engLvl">Lv.1</strong>)</span>
+        <button id="upgEngBtn" class="btn-primary">250 🪙</button>
+      </div>
+      <div class="upg-item">
+        <span>🛞 4x4 Tire Grip (<strong id="tireLvl">Lv.1</strong>)</span>
+        <button id="upgTireBtn" class="btn-primary">250 🪙</button>
+      </div>
+      <div class="upg-item">
+        <span>⛽ Fuel Tank (<strong id="fuelLvl">Lv.1</strong>)</span>
+        <button id="upgFuelBtn" class="btn-primary">250 🪙</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Out of Fuel Modal -->
+<div id="fuelModal" class="modal">
+  <div class="card" style="text-align:center;">
+    <h2 style="color:#f87171; margin-bottom:8px;">⛽ Out of Fuel!</h2>
+    <p style="font-size:13px; color:#cbd5e1; margin-bottom:14px;">You earned coins for your climb! Refuel or upgrade your tank in the garage.</p>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button id="restartBtn" class="btn-primary" style="padding:10px 16px;">🔄 Climb Again</button>
+      <button id="fuelGarageBtn" class="btn-green" style="padding:10px 16px;">🚗 Open Garage</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- 1. DYNAMIC PWA MANIFEST & ICON GENERATOR ---
+(function setupPWA() {
+  const iconCanvas = document.createElement('canvas');
+  iconCanvas.width = 512; iconCanvas.height = 512;
+  const ictx = iconCanvas.getContext('2d');
+  const grad = ictx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#0284c7'); grad.addColorStop(1, '#0f172a');
+  ictx.fillStyle = grad; ictx.fillRect(0, 0, 512, 512);
+  ictx.fillStyle = '#334155';
+  ictx.beginPath(); ictx.moveTo(40, 440); ictx.lineTo(256, 110); ictx.lineTo(472, 440); ictx.fill();
+  ictx.fillStyle = '#f8fafc';
+  ictx.beginPath(); ictx.moveTo(256, 110); ictx.lineTo(190, 212); ictx.lineTo(230, 195); ictx.lineTo(256, 220); ictx.lineTo(285, 195); ictx.lineTo(322, 212); ictx.fill();
+  ictx.fillStyle = '#facc15'; ictx.font = 'bold 48px sans-serif'; ictx.textAlign = 'center';
+  ictx.fillText('CLIMB 3D', 256, 485);
+  const iconUrl = iconCanvas.toDataURL('image/png');
+
+  const link = document.createElement('link');
+  link.rel = 'apple-touch-icon'; link.href = iconUrl;
+  document.head.appendChild(link);
+
+  const manifest = {
+    name: "World Mountain Climber 3D",
+    short_name: "Climber 3D",
+    start_url: ".",
+    display: "standalone",
+    orientation: "landscape",
+    background_color: "#0f172a",
+    theme_color: "#0f172a",
+    icons: [{ src: iconUrl, sizes: "512x512", type: "image/png" }]
+  };
+  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+  const mLink = document.createElement('link');
+  mLink.rel = 'manifest'; mLink.href = URL.createObjectURL(blob);
+  document.head.appendChild(mLink);
+})();
+
+let deferredPrompt = null;
+const installBtn = document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); deferredPrompt = e; installBtn.style.display = 'inline-block';
+});
+installBtn.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null; installBtn.style.display = 'none';
+});
+
+// --- 2. WEB AUDIO ENGINE SYNTHESIZER ---
+let audioCtx = null;
+let engineOsc = null;
+let engineGain = null;
+let soundEnabled = true;
+
+function initAudio() {
+  if (audioCtx) return;
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return;
+  audioCtx = new AudioContext();
+  engineOsc = audioCtx.createOscillator();
+  engineGain = audioCtx.createGain();
+  engineOsc.type = 'sawtooth';
+  engineOsc.frequency.value = 45;
+  engineGain.gain.value = 0.0;
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 260;
+
+  engineOsc.connect(filter);
+  filter.connect(engineGain);
+  engineGain.connect(audioCtx.destination);
+  engineOsc.start();
+}
+
+function updateEngineSound(speedRatio, throttleActive) {
+  if (!audioCtx || !engineOsc || !engineGain) return;
+  if (!soundEnabled) {
+    engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+    return;
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const targetFreq = 42 + speedRatio * 115 + (throttleActive ? 18 : 0);
+  const targetVol = 0.04 + speedRatio * 0.06 + (throttleActive ? 0.03 : 0);
+  engineOsc.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.08);
+  engineGain.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.08);
+}
+
+// --- 3. GAME DATA & SAVE STATE ---
+const MOUNTAINS = [
+  { name: "Gangkhar Puensum (Bhutan)", elev: 7570, slope: 0.42, rock: "#475569", snow: "#f8fafc", grass: "#15803d", seed: 1.1 },
+  { name: "Mount Everest (Himalayas)", elev: 8848, slope: 0.50, rock: "#334155", snow: "#ffffff", grass: "#166534", seed: 2.3 },
+  { name: "K2 (Karakoram)", elev: 8611, slope: 0.54, rock: "#1e293b", snow: "#f1f5f9", grass: "#3f6212", seed: 3.7 },
+  { name: "Mount Fuji (Japan)", elev: 3776, slope: 0.36, rock: "#27272a", snow: "#f8fafc", grass: "#16a34a", seed: 4.9 },
+  { name: "Matterhorn (Swiss Alps)", elev: 4478, slope: 0.48, rock: "#52525b", snow: "#ffffff", grass: "#15803d", seed: 6.2 },
+  { name: "Denali (Alaska)", elev: 6190, slope: 0.44, rock: "#3f3f46", snow: "#f8fafc", grass: "#14532d", seed: 7.5 },
+  { name: "Kilimanjaro (Tanzania)", elev: 5895, slope: 0.34, rock: "#57534e", snow: "#fafafa", grass: "#4d7c0f", seed: 8.8 }
+];
+
+const VEHICLES = [
+  { id: 0, name: "4x4 Mountain Pickup", desc: "Reliable off-road utility truck", cost: 0, color: "#0284c7", wheels: 4, baseSpeed: 18, baseAccel: 22, baseGrip: 0.94, baseFuel: 100 },
+  { id: 1, name: "Himalayan Dirt Bike", desc: "Lightweight & agile on steep ridges", cost: 600, color: "#ef4444", wheels: 2, baseSpeed: 23, baseAccel: 28, baseGrip: 0.92, baseFuel: 85 },
+  { id: 2, name: "Alpine Rock Crawler", desc: "Oversized tires with extreme cliff grip", cost: 1500, color: "#eab308", wheels: 4, baseSpeed: 21, baseAccel: 27, baseGrip: 0.97, baseFuel: 115 },
+  { id: 3, name: "Summit Monster 6x6", desc: "Six-wheel drive heavy mountain crusher", cost: 3200, color: "#8b5cf6", wheels: 6, baseSpeed: 24, baseAccel: 32, baseGrip: 0.98, baseFuel: 135 },
+  { id: 4, name: "Arctic Snowcat Tank", desc: "Tracked expedition beast for 8000m peaks", cost: 6000, color: "#f97316", wheels: 6, baseSpeed: 26, baseAccel: 36, baseGrip: 0.99, baseFuel: 165 }
+];
+
+let state = {
+  coins: 1000,
+  level: 1,
+  xp: 0,
+  xpNext: 100,
+  selectedVeh: 0,
+  unlocked: [true, false, false, false, false],
+  upgrades: [
+    { eng: 1, tire: 1, fuel: 1 },
+    { eng: 1, tire: 1, fuel: 1 },
+    { eng: 1, tire: 1, fuel: 1 },
+    { eng: 1, tire: 1, fuel: 1 },
+    { eng: 1, tire: 1, fuel: 1 }
+  ]
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem('wmc3d_save'));
+  if (saved && saved.upgrades) state = { ...state, ...saved };
+} catch (e) {}
+
+function saveState() {
+  try { localStorage.setItem('wmc3d_save', JSON.stringify(state)); } catch (e) {}
+}
+
+// --- 4. 3D PROJECTION & TERRAIN ENGINE ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; });
+
+let currentMountain = MOUNTAINS[0];
+let weatherIndex = 0; // 0: Day, 1: Sunset, 2: Night, 3: Blizzard
+const WEATHERS = [
+  { label: "☀️ Day", skyTop: "#0284c7", skyBot: "#bae6fd", fog: "rgba(186,230,253,0.22)", light: 1.0, snow: false },
+  { label: "🌅 Sunset", skyTop: "#7c2d12", skyBot: "#fdba74", fog: "rgba(253,186,116,0.25)", light: 0.85, snow: false },
+  { label: "🌙 Night", skyTop: "#020617", skyBot: "#1e293b", fog: "rgba(15,23,42,0.45)", light: 0.45, snow: false },
+  { label: "❄️ Blizzard", skyTop: "#475569", skyBot: "#cbd5e1", fog: "rgba(203,213,225,0.55)", light: 0.75, snow: true }
+];
+
+// Player Vehicle Physics State
+let player = {
+  z: 0,
+  x: 0,
+  speed: 0,
+  vx: 0,
+  fuel: 100,
+  maxFuel: 100,
+  highestZ: 0,
+  flipAngle: 0,
+  wheelSpin: 0
+};
+
+let fuelCans = [];
+let snowflakes = Array.from({ length: 90 }, () => ({ x: Math.random() * 2000, y: Math.random() * 1000, r: 1.5 + Math.random() * 2.5, s: 2 + Math.random() * 4 }));
+
+function terrainHeight(z, x) {
+  const s = currentMountain.seed;
+  const baseClimb = Math.max(0, z) * currentMountain.slope;
+  const ridges = Math.sin(z * 0.045 + s) * 3.2 + Math.cos(z * 0.017 * s) * 5.5;
+  const roadCurve = Math.sin(z * 0.025 + s) * 3.0;
+  const distFromCenter = Math.abs(x - roadCurve);
+  const bank = Math.max(0, distFromCenter - 3.6) * 1.4;
+  return baseClimb + ridges + bank;
+}
+
+function roadCenterX(z) {
+  return Math.sin(z * 0.025 + currentMountain.seed) * 3.0;
+}
+
+function resetRun() {
+  const v = VEHICLES[state.selectedVeh];
+  const u = state.upgrades[state.selectedVeh];
+  player.maxFuel = v.baseFuel + (u.fuel - 1) * 30;
+  player.fuel = player.maxFuel;
+  player.z = 0;
+  player.x = roadCenterX(0);
+  player.speed = 0;
+  player.vx = 0;
+  player.highestZ = 0;
+  player.flipAngle = 0;
+
+  fuelCans = [];
+  for (let i = 1; i <= 40; i++) {
+    const cz = i * 95;
+    fuelCans.push({ z: cz, x: roadCenterX(cz) + (Math.random() - 0.5) * 3.5, collected: false });
+  }
+  document.getElementById('fuelModal').classList.remove('open');
+  document.getElementById('peakTargetVal').textContent = currentMountain.elev;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// --- 5. INPUT HANDLING (TOUCH + KEYBOARD) ---
+const input = { left: false, right: false, gas: false, brake: false };
+
+function bindTouch(id, key) {
+  const el = document.getElementById(id);
+  const start = (e) => { e.preventDefault(); initAudio(); input[key] = true; el.classList.add('active'); };
+  const end = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('active'); };
+  el.addEventListener('touchstart', start, { passive: false });
+  el.addEventListener('touchend', end, { passive: false });
+  el.addEventListener('touchcancel', end, { passive: false });
+  el.addEventListener('mousedown', start);
+  el.addEventListener('mouseup', end);
+  el.addEventListener('mouseleave', end);
+}
+bindTouch('btnLeft', 'left');
+bindTouch('btnRight', 'right');
+bindTouch('btnGas', 'gas');
+bindTouch('btnBrake', 'brake');
+
+window.addEventListener('keydown', (e) => {
+  initAudio();
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') input.left = true;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') input.right = true;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') input.gas = true;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') input.brake = true;
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') input.left = false;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') input.right = false;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') input.gas = false;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') input.brake = false;
+});
+
+// --- 6. HUD & GARAGE UI ---
+const mSelect = document.getElementById('mountainSelect');
+MOUNTAINS.forEach((m, idx) => {
+  const opt = document.createElement('option');
+  opt.value = idx; opt.textContent = m.name;
+  mSelect.appendChild(opt);
+});
+mSelect.addEventListener('change', () => {
+  currentMountain = MOUNTAINS[parseInt(mSelect.value, 10)];
+  resetRun();
+  showToast("Teleported to " + currentMountain.name);
+});
+
+// Global GPS Mountain Search (OpenStreetMap Nominatim)
+document.getElementById('searchBtn').addEventListener('click', async () => {
+  const q = document.getElementById('peakSearch').value.trim();
+  if (!q) return;
+  showToast("Searching satellite peaks for " + q + "...");
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (data && data.length > 0) {
+      const lat = Math.abs(parseFloat(data[0].lat));
+      const lon = Math.abs(parseFloat(data[0].lon));
+      const seed = (lat * 1.37 + lon * 0.73) % 10 + 1;
+      const estElev = Math.round(2800 + ((lat * 97 + lon * 53) % 5800));
+      currentMountain = {
+        name: q.toUpperCase(),
+        elev: estElev,
+        slope: 0.36 + (seed % 3) * 0.06,
+        rock: "#475569", snow: "#ffffff", grass: "#15803d", seed
+      };
+      resetRun();
+      showToast(`Loaded ${q} (${estElev}m)!`);
+    } else {
+      showToast("Peak not found. Try another name.");
+    }
+  } catch (err) {
+    showToast("Offline mode: using preset peaks.");
+  }
+});
+
+document.getElementById('weatherBtn').addEventListener('click', (e) => {
+  weatherIndex = (weatherIndex + 1) % WEATHERS.length;
+  e.target.textContent = WEATHERS[weatherIndex].label;
+});
+
+document.getElementById('soundBtn').addEventListener('click', (e) => {
+  initAudio();
+  soundEnabled = !soundEnabled;
+  e.target.textContent = soundEnabled ? "🔊 Sound: ON" : "🔇 Sound: OFF";
+});
+
+document.getElementById('flipBtn').addEventListener('click', () => {
+  player.flipAngle = 0;
+  player.x = roadCenterX(player.z);
+  player.vx = 0;
+  showToast("Vehicle recovered upright!");
+});
+
+// Garage Logic
+let viewingVeh = 0;
+const garageModal = document.getElementById('garageModal');
+
+function refreshGarage() {
+  const v = VEHICLES[viewingVeh];
+  const u = state.upgrades[viewingVeh];
+  const unlocked = state.unlocked[viewingVeh];
+
+  document.getElementById('vehName').textContent = v.name;
+  document.getElementById('vehDesc').textContent = v.desc;
+  document.getElementById('statSpeed').textContent = Math.round((v.baseSpeed + (u.eng - 1) * 3) * 5) + " km/h";
+  document.getElementById('statTorque').textContent = Math.round((v.baseAccel + (u.eng - 1) * 4) * 10) + " Nm";
+  document.getElementById('statGrip').textContent = Math.round((v.baseGrip + (u.tire - 1) * 0.01) * 100) + "%";
+  document.getElementById('statFuel').textContent = (v.baseFuel + (u.fuel - 1) * 30) + " L";
+
+  const btn = document.getElementById('equipBuyBtn');
+  if (state.selectedVeh === viewingVeh) {
+    btn.textContent = "✓ EQUIPPED"; btn.className = "btn-primary";
+  } else if (unlocked) {
+    btn.textContent = "SELECT VEHICLE"; btn.className = "btn-green";
+  } else {
+    btn.textContent = `BUY FOR ${v.cost} 🪙`; btn.className = "btn-warn";
+  }
+
+  const curU = state.upgrades[state.selectedVeh];
+  document.getElementById('engLvl').textContent = "Lv." + curU.eng;
+  document.getElementById('tireLvl').textContent = "Lv." + curU.tire;
+  document.getElementById('fuelLvl').textContent = "Lv." + curU.fuel;
+
+  document.getElementById('upgEngBtn').textContent = curU.eng >= 5 ? "MAX" : `${curU.eng * 250} 🪙`;
+  document.getElementById('upgTireBtn').textContent = curU.tire >= 5 ? "MAX" : `${curU.tire * 250} 🪙`;
+  document.getElementById('upgFuelBtn').textContent = curU.fuel >= 5 ? "MAX" : `${curU.fuel * 250} 🪙`;
+}
+
+document.getElementById('garageBtn').addEventListener('click', () => {
+  viewingVeh = state.selectedVeh; refreshGarage(); garageModal.classList.add('open');
+});
+document.getElementById('fuelGarageBtn').addEventListener('click', () => {
+  document.getElementById('fuelModal').classList.remove('open');
+  viewingVeh = state.selectedVeh; refreshGarage(); garageModal.classList.add('open');
+});
+document.getElementById('closeGarageBtn').addEventListener('click', () => {
+  garageModal.classList.remove('open'); resetRun();
+});
+document.getElementById('prevVehBtn').addEventListener('click', () => {
+  viewingVeh = (viewingVeh - 1 + VEHICLES.length) % VEHICLES.length; refreshGarage();
+});
+document.getElementById('nextVehBtn').addEventListener('click', () => {
+  viewingVeh = (viewingVeh + 1) % VEHICLES.length; refreshGarage();
+});
+document.getElementById('equipBuyBtn').addEventListener('click', () => {
+  const v = VEHICLES[viewingVeh];
+  if (state.unlocked[viewingVeh]) {
+    state.selectedVeh = viewingVeh; saveState(); refreshGarage();
+  } else if (state.coins >= v.cost) {
+    state.coins -= v.cost;
+    state.unlocked[viewingVeh] = true;
+    state.selectedVeh = viewingVeh;
+    saveState(); refreshGarage();
+    showToast("Unlocked " + v.name + "!");
+  } else {
+    showToast("Not enough coins!");
+  }
+});
+
+function buyUpgrade(type) {
+  const u = state.upgrades[state.selectedVeh];
+  const cost = u[type] * 250;
+  if (u[type] < 5 && state.coins >= cost) {
+    state.coins -= cost;
+    u[type]++;
+    saveState(); refreshGarage();
+    showToast("Upgraded!");
+  } else if (u[type] < 5) {
+    showToast("Need " + cost + " coins!");
+  }
+}
+document.getElementById('upgEngBtn').addEventListener('click', () => buyUpgrade('eng'));
+document.getElementById('upgTireBtn').addEventListener('click', () => buyUpgrade('tire'));
+document.getElementById('upgFuelBtn').addEventListener('click', () => buyUpgrade('fuel'));
+document.getElementById('restartBtn').addEventListener('click', resetRun);
+
+// --- 7. MAIN SIMULATION & 3D RENDER LOOP ---
+function project3D(wx, wy, wz, camX, camY, camZ, camPitch) {
+  const dz = wz - camZ;
+  if (dz <= 0.4) return null;
+  const dx = wx - camX;
+  const dy = (wy - camY) - dz * camPitch;
+  const fov = Math.min(W, H) * 0.85;
+  const scale = fov / dz;
+  return {
+    sx: W * 0.5 + dx * scale,
+    sy: H * 0.58 - dy * scale,
+    scale
+  };
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  const v = VEHICLES[state.selectedVeh];
+  const u = state.upgrades[state.selectedVeh];
+  const maxSpd = v.baseSpeed + (u.eng - 1) * 3.2;
+  const accel = v.baseAccel + (u.eng - 1) * 4.2;
+  const grip = Math.min(0.995, v.baseGrip + (u.tire - 1) * 0.01);
+
+  const hNow = terrainHeight(player.z, player.x);
+  const hAhead = terrainHeight(player.z + 1.0, player.x);
+  const slopeAngle = Math.atan2(hAhead - hNow, 1.0);
+  const gravityPull = Math.sin(slopeAngle) * 14.5;
+
+  if (!garageModal.classList.contains('open')) {
+    const canDrive = player.fuel > 0;
+    if (input.gas && canDrive) {
+      player.speed += accel * dt;
+      player.fuel = Math.max(0, player.fuel - (3.2 - (u.fuel - 1) * 0.25) * dt);
+    } else if (input.brake && canDrive) {
+      player.speed -= accel * 1.15 * dt;
+      player.fuel = Math.max(0, player.fuel - 1.5 * dt);
+    } else {
+      player.speed *= Math.pow(0.45, dt);
+    }
+
+    player.speed -= gravityPull * (1.15 - grip) * 4.5 * dt;
+    player.speed = Math.max(-maxSpd * 0.45, Math.min(maxSpd, player.speed));
+    player.z = Math.max(0, player.z + player.speed * dt);
+    player.wheelSpin += player.speed * dt * 2.2;
+
+    const steerDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    player.vx += steerDir * 24 * dt;
+    player.vx *= Math.pow(0.08, dt);
+    player.x += player.vx * dt;
+
+    const center = roadCenterX(player.z);
+    if (Math.abs(player.x - center) > 6.5) {
+      player.x = center + Math.sign(player.x - center) * 6.5;
+      player.speed *= 0.92;
+    }
+
+    if (player.z > player.highestZ + 2) {
+      const gained = player.z - player.highestZ;
+      player.highestZ = player.z;
+      state.coins += Math.round(gained * 1.5);
+      state.xp += gained * 4;
+      while (state.xp >= state.xpNext) {
+        state.xp -= state.xpNext;
+        state.level++;
+        state.xpNext = Math.round(state.xpNext * 1.25);
+        showToast("🎉 LEVEL UP! Now Level " + state.level);
+      }
+      saveState();
+    }
+
+    for (const c of fuelCans) {
+      if (!c.collected && Math.abs(c.z - player.z) < 2.2 && Math.abs(c.x - player.x) < 1.8) {
+        c.collected = true;
+        player.fuel = player.maxFuel;
+        state.coins += 25;
+        showToast("⛽ Fuel Refilled! +25 Coins");
+      }
+    }
+
+    if (player.fuel <= 0 && Math.abs(player.speed) < 0.8) {
+      document.getElementById('fuelModal').classList.add('open');
+    }
+  }
+
+  updateEngineSound(Math.abs(player.speed) / maxSpd, input.gas && player.fuel > 0);
+
+  const climbedMeters = Math.min(currentMountain.elev, Math.round(terrainHeight(player.z, roadCenterX(player.z)) * 4.5));
+  document.getElementById('coinsVal').textContent = state.coins;
+  document.getElementById('lvlVal').textContent = state.level;
+  document.getElementById('xpBar').style.width = Math.min(100, (state.xp / state.xpNext) * 100) + "%";
+  document.getElementById('altVal').textContent = climbedMeters;
+  document.getElementById('fuelBar').style.width = (player.fuel / player.maxFuel) * 100 + "%";
+
+  const wTheme = WEATHERS[weatherIndex];
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+  skyGrad.addColorStop(0, wTheme.skyTop);
+  skyGrad.addColorStop(1, wTheme.skyBot);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = weatherIndex === 2 ? "#0f172a" : "#334155";
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.62);
+  for (let sx = 0; sx <= W + 60; sx += 60) {
+    const peakH = Math.sin(sx * 0.008 + currentMountain.seed) * 75 + Math.cos(sx * 0.019) * 45;
+    ctx.lineTo(sx, H * 0.44 - peakH);
+  }
+  ctx.lineTo(W, H * 0.62);
+  ctx.fill();
+
+  const vehY = terrainHeight(player.z, player.x);
+  const camZ = player.z - 6.5;
+  const camX = player.x * 0.75;
+  const camY = vehY + 3.4;
+  const camPitch = Math.sin(slopeAngle) * 0.65;
+
+  const drawDist = 115;
+  const step = 2.5;
+  const startZ = Math.floor(camZ / step) * step + drawDist;
+
+  for (let z = startZ; z > camZ + 1; z -= step) {
+    const zNext = z - step;
+    const rc1 = roadCenterX(z);
+    const rc2 = roadCenterX(zNext);
+
+    const pL1 = project3D(rc1 - 18, terrainHeight(z, rc1 - 18) + 5, z, camX, camY, camZ, camPitch);
+    const pRL1 = project3D(rc1 - 3.8, terrainHeight(z, rc1 - 3.8), z, camX, camY, camZ, camPitch);
+    const pRR1 = project3D(rc1 + 3.8, terrainHeight(z, rc1 + 3.8), z, camX, camY, camZ, camPitch);
+    const pR1 = project3D(rc1 + 18, terrainHeight(z, rc1 + 18) + 6, z, camX, camY, camZ, camPitch);
+
+    const pL2 = project3D(rc2 - 18, terrainHeight(zNext, rc2 - 18) + 5, zNext, camX, camY, camZ, camPitch);
+    const pRL2 = project3D(rc2 - 3.8, terrainHeight(zNext, rc2 - 3.8), zNext, camX, camY, camZ, camPitch);
+    const pRR2 = project3D(rc2 + 3.8, terrainHeight(zNext, rc2 + 3.8), zNext, camX, camY, camZ, camPitch);
+    const pR2 = project3D(rc2 + 18, terrainHeight(zNext, rc2 + 18) + 6, zNext, camX, camY, camZ, camPitch);
+
+    if (!pRL1 || !pRL2 || !pRR1 || !pRR2) continue;
+
+    const snowLine = climbedMeters > currentMountain.elev * 0.55 || weatherIndex === 3;
+    const stripe = Math.floor(z / step) % 2 === 0;
+
+    ctx.fillStyle = snowLine ? (stripe ? "#e2e8f0" : "#cbd5e1") : (stripe ? currentMountain.grass : "#14532d");
+    if (pL1 && pL2) {
+      ctx.beginPath(); ctx.moveTo(pL1.sx, pL1.sy); ctx.lineTo(pRL1.sx, pRL1.sy); ctx.lineTo(pRL2.sx, pRL2.sy); ctx.lineTo(pL2.sx, pL2.sy); ctx.fill();
+    }
+    if (pR1 && pR2) {
+      ctx.beginPath(); ctx.moveTo(pRR1.sx, pRR1.sy); ctx.lineTo(pR1.sx, pR1.sy); ctx.lineTo(pR2.sx, pR2.sy); ctx.lineTo(pRR2.sx, pRR2.sy); ctx.fill();
+    }
+
+    ctx.fillStyle = snowLine ? (stripe ? "#f8fafc" : "#e2e8f0") : (stripe ? "#475569" : "#334155");
+    ctx.beginPath();
+    ctx.moveTo(pRL1.sx, pRL1.sy); ctx.lineTo(pRR1.sx, pRR1.sy);
+    ctx.lineTo(pRR2.sx, pRR2.sy); ctx.lineTo(pRL2.sx, pRL2.sy);
+    ctx.fill();
+
+    if (stripe) {
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = Math.max(1, pRL2.scale * 0.14);
+      ctx.beginPath();
+      ctx.moveTo((pRL1.sx + pRR1.sx) * 0.5, (pRL1.sy + pRR1.sy) * 0.5);
+      ctx.lineTo((pRL2.sx + pRR2.sx) * 0.5, (pRL2.sy + pRR2.sy) * 0.5);
+      ctx.stroke();
+    }
+
+    for (const c of fuelCans) {
+      if (!c.collected && c.z <= z && c.z > zNext) {
+        const fp = project3D(c.x, terrainHeight(c.z, c.x) + 0.65, c.z, camX, camY, camZ, camPitch);
+        if (fp) {
+          const r = Math.max(4, fp.scale * 0.45);
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(fp.sx - r * 0.7, fp.sy - r, r * 1.4, r * 1.8);
+          ctx.fillStyle = "#facc15";
+          ctx.fillRect(fp.sx - r * 0.3, fp.sy - r * 1.3, r * 0.6, r * 0.3);
+        }
+      }
+    }
+  }
+
+  const vp = project3D(player.x, vehY + 0.55, player.z, camX, camY, camZ, camPitch);
+  if (vp) {
+    const s = vp.scale;
+    ctx.save();
+    ctx.translate(vp.sx, vp.sy);
+    ctx.rotate(player.vx * 0.02);
+
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.ellipse(0, s * 0.45, s * 1.15, s * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (weatherIndex === 1 || weatherIndex === 2 || weatherIndex === 3) {
+      const beam = ctx.createLinearGradient(0, 0, 0, -s * 2.8);
+      beam.addColorStop(0, "rgba(254, 240, 138, 0.55)");
+      beam.addColorStop(1, "rgba(254, 240, 138, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.6, -s * 0.2); ctx.lineTo(-s * 1.8, -s * 2.8);
+      ctx.lineTo(s * 1.8, -s * 2.8); ctx.lineTo(s * 0.6, -s * 0.2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#090d16";
+    const tireW = s * 0.34, tireH = s * 0.55;
+    ctx.fillRect(-s * 1.05, -s * 0.1, tireW, tireH);
+    ctx.fillRect(s * 0.71, -s * 0.1, tireW, tireH);
+
+    ctx.fillStyle = v.color;
+    ctx.beginPath();
+    ctx.roundRect(-s * 0.85, -s * 0.55, s * 1.7, s * 0.72, s * 0.15);
+    ctx.fill();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.roundRect(-s * 0.62, -s * 0.95, s * 1.24, s * 0.45, s * 0.12);
+    ctx.fill();
+
+    ctx.fillStyle = input.brake ? "#ff2a2a" : "#991b1b";
+    ctx.fillRect(-s * 0.78, -s * 0.38, s * 0.26, s * 0.14);
+    ctx.fillRect(s * 0.52, -s * 0.38, s * 0.26, s * 0.14);
+
+    ctx.restore();
+  }
+
+  if (wTheme.snow) {
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    for (const sf of snowflakes) {
+      sf.y += sf.s; sf.x -= 1.5;
+      if (sf.y > H) { sf.y = 0; sf.x = Math.random() * W; }
+      if (sf.x < 0) sf.x = W;
+      ctx.beginPath(); ctx.arc(sf.x, sf.y, sf.r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  requestAnimationFrame(loop);
+}
+
+resetRun();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
